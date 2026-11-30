@@ -42,15 +42,25 @@ The default thresholds are 5 failures per IP in 300 seconds and 3 failures in 30
 
 ```bash
 sentinel audit
-sudo "$(command -v sentinel)" audit
+sentinel audit --strict
 ```
 
-The audit is read-only. Elevated privileges allow checks of the effective SSH configuration, firewall, protected directories and local password fields. Without them privileged checks are marked `skip`.
+The audit is read-only. Elevated privileges allow checks of the effective SSH configuration, firewall, protected directories and local password fields. Without them privileged checks are marked `skip`. If you need an elevated audit, install it separately into a root-owned virtual environment. First build a wheel from a reviewed checkout as your normal user, then install that wheel into the privileged environment:
+
+```bash
+python3.11 -m pip wheel --no-deps --wheel-dir dist .
+sudo /usr/bin/python3.11 -m venv /opt/sentinellog
+sudo install -o root -g root -m 0644 dist/sentinellog-0.1.0-py3-none-any.whl /opt/sentinellog/
+sudo /opt/sentinellog/bin/python -m pip install /opt/sentinellog/sentinellog-0.1.0-py3-none-any.whl
+sudo /opt/sentinellog/bin/sentinel audit --strict
+```
+
+Use a new root-owned directory under `/opt` and substitute the actual wheel filename if the version changes. The system Python 3.11 installation must include venv support. Never run a user-owned `pipx` or virtual-environment install as root.
 
 ```text
 Check                   Status  Severity  Detail
 PermitRootLogin         skip    high      Requires root
-shadow-permissions      pass    critical  /etc/shadow mode is 0640 (expected at most 0640)
+shadow-permissions      pass    critical  /etc/shadow mode is 0640, UID 0, GID 42 (...)
 aslr                    pass    high      kernel.randomize_va_space = 2 (expected 2)
 ```
 
@@ -64,7 +74,7 @@ sentinel report --json --file samples/auth.log --output report.json
 sentinel report --md --audit --output audit.md
 ```
 
-Open `report.html` directly in a browser. The tables and counts work offline; the charts load Chart.js from a CDN. Without `--output`, the report is written to stdout. Without `--file`, it audits the local host; add `--audit` to combine both inputs. JSON reports include raw log lines and may contain sensitive data: the public demo is built only from synthetic logs.
+Open `report.html` directly in a browser. The tables and counts work offline; the charts load Chart.js from a CDN. Without `--output`, the report is written to stdout. Output files are owner-only (`0600`), including when replacing an existing file; shell redirection is not covered. Without `--file`, it audits the local host; add `--audit` to combine both inputs. JSON reports include raw log lines and may contain sensitive data: the public demo is built only from synthetic logs.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -72,6 +82,9 @@ Open `report.html` directly in a browser. The tables and counts work offline; th
 | 1 | At least one high finding, none critical |
 | 2 | At least one critical finding for a completed scan |
 | 3 | Input, configuration, or output could not be processed |
+| 4 | At least one audit check was skipped with `--strict` |
+
+By default, skipped checks do not affect the exit code, so an audit exit of 0 does not mean every check ran. Use `audit --strict` or add `--strict` to a report that includes the audit to detect incomplete audits in scripts. Exit 4 takes precedence over findings severity; the findings and checks are still printed or written.
 
 An invalid CLI invocation can also return 2 with a usage error on stderr. A report from the bundled sample is written successfully and returns 2 because a critical scenario is seeded.
 

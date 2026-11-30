@@ -1,6 +1,7 @@
 import ipaddress
 import json
 import re
+from calendar import isleap
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
@@ -74,6 +75,9 @@ def parse_line(
                 month, day, clock = match["stamp"].split()
                 month_number = _MONTHS.index(month) + 1
                 year = anchor.year - ((month_number, int(day)) > (anchor.month, anchor.day))
+                if (month_number, int(day)) == (2, 29):
+                    while year > 0 and not isleap(year):
+                        year -= 1
                 hour, minute, second = map(int, clock.split(":"))
                 stamp = datetime(year, month_number, int(day), hour, minute, second,
                                  tzinfo=reference.tzinfo if reference else None)

@@ -121,9 +121,28 @@ class LinuxAudit:
         return _result(not unsafe, ", ".join(unsafe) or "No world-writable files in /etc or /usr/bin")
 
     def shadow_mode(self) -> Result:
-        mode = (self.root / "etc/shadow").lstat().st_mode
-        safe = stat.S_ISREG(mode) and not mode & 0o7137
-        return _result(safe, f"/etc/shadow mode is {stat.S_IMODE(mode):04o} (expected at most 0640)")
+        info = (self.root / "etc/shadow").lstat()
+        mode = info.st_mode
+        safe = (stat.S_ISREG(mode) and not mode & 0o7137 and info.st_uid == 0
+                and self._shadow_group(info.st_gid))
+        return _result(
+            safe,
+            f"/etc/shadow mode is {stat.S_IMODE(mode):04o}, UID {info.st_uid}, GID {info.st_gid}"
+            " (expected regular file, at most 0640, root:root or root:shadow)",
+        )
+
+    def _shadow_group(self, gid: int) -> bool:
+        if gid == 0:
+            return True
+        try:
+            groups = self.read("etc/group")
+        except FileNotFoundError:
+            return False
+        for line in groups.splitlines():
+            fields = line.split(":")
+            if len(fields) == 4 and fields[0] == "shadow" and fields[2].isdecimal():
+                return int(fields[2]) == gid
+        return False
 
     def uid_zero(self) -> Result:
         extra = []

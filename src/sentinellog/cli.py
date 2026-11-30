@@ -1,4 +1,6 @@
+import os
 import sys
+from collections.abc import Iterable
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -25,7 +27,9 @@ class LogFormat(StrEnum):
     JSON = "json"
 
 
-def _status(findings: list[Finding]) -> int:
+def _status(findings: list[Finding], strict_checks: Iterable[Check] = ()) -> int:
+    if any(check.status == "skip" for check in strict_checks):
+        return 4
     if any(finding.severity == "critical" for finding in findings):
         return 2
     return int(any(finding.severity == "high" for finding in findings))
@@ -75,6 +79,17 @@ def _same_path(output: Path, source: Path) -> bool:
         return False
 
 
+def _write_report(output: Path, content: str) -> None:
+    fd = os.open(output, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8", closefd=False) as report_file:
+            report_file.truncate(0)
+            report_file.write(content + "\n")
+    finally:
+        os.close(fd)
+
+
 @app.command()
 def logs(
     file: Annotated[Path, typer.Option(help="Authentication log or journalctl export.")],
@@ -91,12 +106,13 @@ def logs(
 @app.command()
 def audit(
     root: Annotated[Path, typer.Option(help="Inspect an alternate filesystem root.")] = Path("/"),
+    strict: Annotated[bool, typer.Option("--strict", help="Exit 4 if any check is skipped.")] = False,
 ) -> None:
     """Run Linux hardening controls without modifying the host."""
     checks, findings = run_audit(root)
     _print_checks(checks)
     _print_findings(findings)
-    raise typer.Exit(_status(findings))
+    raise typer.Exit(_status(findings, checks if strict else ()))
 
 
 @app.command()
@@ -108,12 +124,16 @@ def report(
     format: Annotated[LogFormat, typer.Option(help="Input log format.")] = LogFormat.AUTO,
     rules: Annotated[Path | None, typer.Option(help="YAML rule overrides.")] = None,
     include_audit: Annotated[bool, typer.Option("--audit", help="Include local audit checks.")] = False,
+    strict: Annotated[bool, typer.Option("--strict", help="Exit 4 if any audit check is skipped.")] = False,
     output: Annotated[Path | None, typer.Option(help="Write to this path instead of stdout.")] = None,
 ) -> None:
     """Render a log and/or local audit report; defaults to auditing the local host."""
     if sum((html, json, md)) != 1 or (file is None and (rules or format != LogFormat.AUTO)):
         typer.echo("Provide one of --html, --json or --md; --rules and --format require --file.",
                    err=True)
+        raise typer.Exit(3)
+    if strict and file is not None and not include_audit:
+        typer.echo("Error: --strict requires an audit; add --audit with --file.", err=True)
         raise typer.Exit(3)
     if output is not None:
         try:
@@ -133,10 +153,10 @@ def report(
     content = render("html" if html else "json" if json else "md", events, findings, checks, ignored)
     try:
         if output:
-            output.write_text(content + "\n", encoding="utf-8")
+            _write_report(output, content)
         else:
             sys.stdout.write(content + "\n")
     except OSError as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(3) from error
-    raise typer.Exit(_status(findings))
+    raise typer.Exit(_status(findings, checks if strict else ()))

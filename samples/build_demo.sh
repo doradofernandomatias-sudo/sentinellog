@@ -8,3 +8,4 @@ status=0
 sentinel report --html --file "$repo/samples/auth.log" --output "$out/index.html" || status=$?
 [ "$status" -eq 2 ]
 test -s "$out/index.html"
+chmod 644 "$out/index.html"

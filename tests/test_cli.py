@@ -3,11 +3,13 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from stat import S_IMODE
 
 import pytest
 from typer.testing import CliRunner
 
 from sentinellog.cli import app
+from sentinellog.models import Check
 
 ROOT = Path(__file__).resolve().parents[1]
 runner = CliRunner()
@@ -37,6 +39,7 @@ def test_report_formats(flags, marker, tmp_path):
         "report", flags, "--file", str(ROOT / "samples/auth.log"), "--output", str(output),
     ])
     assert result.exit_code == 2
+    assert S_IMODE(output.stat().st_mode) == 0o600
     data = output.read_text()
     assert marker in data
     if flags == "--html":
@@ -48,6 +51,45 @@ def test_report_formats(flags, marker, tmp_path):
         assert len(parsed["events"]) == 17
         assert len(parsed["findings"]) == 5
         assert parsed["ignored_lines"] == 0
+
+
+def test_report_restricts_and_replaces_existing_output(tmp_path):
+    output = tmp_path / "report.json"
+    output.write_text("previous contents" * 1000)
+    output.chmod(0o664)
+    result = runner.invoke(app, [
+        "report", "--json", "--file", str(ROOT / "samples/auth.log"), "--output", str(output),
+    ])
+    assert result.exit_code == 2
+    assert S_IMODE(output.stat().st_mode) == 0o600
+    assert json.loads(output.read_text())["ignored_lines"] == 0
+
+
+@pytest.mark.parametrize("args", [["audit"], ["report", "--json"]])
+@pytest.mark.parametrize(("status", "strict_exit"), [("skip", 4), ("pass", 0)])
+def test_strict_audit_reports_incomplete_checks(monkeypatch, args, status, strict_exit):
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: (
+        [Check("sample-check", status, "high", "Example detail")], [],
+    ))
+    assert runner.invoke(app, args).exit_code == 0
+    result = runner.invoke(app, [*args, "--strict"])
+    assert result.exit_code == strict_exit
+    assert status in result.stdout
+
+
+def test_strict_report_requires_an_audit():
+    result = runner.invoke(app, [
+        "report", "--json", "--file", str(ROOT / "samples/auth.log"), "--strict",
+    ])
+    assert result.exit_code == 3
+    assert "--strict requires an audit" in result.stderr
+
+
+def test_privileged_audit_examples_use_the_root_owned_install():
+    readme = (ROOT / "README.md").read_text()
+    invocations = [line for line in readme.splitlines() if line.startswith("sudo ") and " audit" in line]
+    assert invocations
+    assert all(line.startswith("sudo /opt/sentinellog/bin/sentinel audit") for line in invocations)
 
 
 def test_html_escapes_untrusted_log_fields(tmp_path):
