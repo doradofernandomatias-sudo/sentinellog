@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -63,9 +64,11 @@ class LinuxAudit:
         ufw = self.run("ufw", "status")
         if ufw is not None and "Status: active" in ufw.splitlines():
             return "pass", "ufw is active"
-        nft = self.run("nft", "list", "ruleset")
-        if nft is not None and "hook input" in nft:
-            return "pass", "nftables has an active input chain"
+        nft = self.run("nft", "-j", "list", "ruleset")
+        if nft is not None:
+            ruleset = json.loads(nft).get("nftables", [])
+            if any(entry.get("chain", {}).get("hook") == "input" for entry in ruleset):
+                return "pass", "nftables has an active input chain"
         if any(output is None and (self.root / path).exists()
                for path, output in (("usr/sbin/ufw", ufw), ("usr/sbin/nft", nft))):
             return "skip", "Could not query the firewall"

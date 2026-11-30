@@ -16,7 +16,7 @@ def test_audit_12_pass_and_fail_checks(tmp_path):
     def runner(*args):
         return {
             "sshd": "permitrootlogin no\npasswordauthentication no\nmaxauthtries 4\n",
-            "nft": "type filter hook input priority filter; policy drop;",
+            "nft": '{"nftables":[{"chain":{"name":"input","type":"filter","hook":"input"}}]}',
             "apt-config": "AUTO='1'\n",
             "dpkg-query": "installed",
             "findmnt": "rw,nosuid,nodev,noexec\n",
@@ -85,3 +85,13 @@ def test_unattended_upgrades_understands_apt_intervals(interval, periodic, expec
 
     checks, _ = audit(tmp_path, is_root=False, runner=runner)
     assert next(check.status for check in checks if check.id == "unattended-upgrades") == expected
+
+
+def test_firewall_ignores_hook_input_in_nftables_comment(tmp_path):
+    def runner(*args):
+        if args == ("nft", "-j", "list", "ruleset"):
+            return '{"nftables":[{"chain":{"name":"demo","comment":"hook input"}}]}'
+
+    checks, findings = audit(tmp_path, is_root=True, runner=runner)
+    assert next(check.status for check in checks if check.id == "firewall") == "fail"
+    assert any(finding.rule == "firewall" for finding in findings)
