@@ -49,13 +49,15 @@ The audit is read-only. Elevated privileges allow checks of the effective SSH co
 
 ```bash
 python3.11 -m pip wheel --no-deps --wheel-dir dist .
-sudo /usr/bin/python3.11 -m venv /opt/sentinellog
-sudo install -o root -g root -m 0644 dist/sentinellog-0.1.0-py3-none-any.whl /opt/sentinellog/
-sudo /opt/sentinellog/bin/python -m pip install /opt/sentinellog/sentinellog-0.1.0-py3-none-any.whl
+wheel="$PWD/dist/sentinellog-0.1.0-py3-none-any.whl"
+cd / &&
+sudo /usr/bin/python3.11 -I -m venv /opt/sentinellog &&
+sudo /usr/bin/install -o root -g root -m 0644 "$wheel" /opt/sentinellog/ &&
+sudo /opt/sentinellog/bin/python -I -m pip install /opt/sentinellog/sentinellog-0.1.0-py3-none-any.whl &&
 sudo /opt/sentinellog/bin/sentinel audit --strict
 ```
 
-Use a new root-owned directory under `/opt` and substitute the actual wheel filename if the version changes. The system Python 3.11 installation must include venv support. Never run a user-owned `pipx` or virtual-environment install as root.
+Use a new root-owned directory under `/opt` and substitute the actual wheel filename if the version changes. Run the privileged commands outside the checkout, and keep Python in isolated mode (`-I`) during setup. The system Python 3.11 installation must include venv support. Never run a user-owned `pipx` or virtual-environment install as root.
 
 ```text
 Check                   Status  Severity  Detail

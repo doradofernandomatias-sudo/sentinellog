@@ -90,6 +90,19 @@ def test_report_writes_to_fifo_without_changing_permissions(tmp_path, monkeypatc
     assert S_IMODE(output.stat().st_mode) == 0o640
 
 
+def test_report_writes_to_anonymous_pipe(monkeypatch):
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    reader, writer = os.pipe()
+    try:
+        result = runner.invoke(app, ["report", "--json", "--output", f"/proc/self/fd/{writer}"])
+        assert result.exit_code == 0
+        os.set_blocking(reader, False)
+        assert json.loads(os.read(reader, 4096))["events"] == []
+    finally:
+        os.close(reader)
+        os.close(writer)
+
+
 @pytest.mark.parametrize("args", [["audit"], ["report", "--json"]])
 @pytest.mark.parametrize(("status", "strict_exit"), [("skip", 4), ("pass", 0)])
 def test_strict_audit_reports_incomplete_checks(monkeypatch, args, status, strict_exit):
@@ -115,6 +128,8 @@ def test_privileged_audit_examples_use_the_root_owned_install():
     invocations = [line for line in readme.splitlines() if line.startswith("sudo ") and " audit" in line]
     assert invocations
     assert all(line.startswith("sudo /opt/sentinellog/bin/sentinel audit") for line in invocations)
+    assert (readme.index("\ncd / &&") < readme.index(" -I -m venv ")
+            < readme.index(" -I -m pip install "))
 
 
 def test_html_escapes_untrusted_log_fields(tmp_path):
