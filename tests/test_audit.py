@@ -1,0 +1,61 @@
+from pathlib import Path
+
+from sentinellog.audit import audit
+
+
+def test_audit_12_pass_and_fail_checks(tmp_path):
+    def file(relative, data="", mode=0o644):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(data)
+        path.chmod(mode)
+        return path
+
+    def runner(*args):
+        return {
+            "sshd": "permitrootlogin no\npasswordauthentication no\nmaxauthtries 4\n",
+            "nft": "type filter hook input priority filter; policy drop;",
+            "apt-config": "AUTO='1'\n",
+            "dpkg-query": "installed",
+            "findmnt": "rw,nosuid,nodev,noexec\n",
+        }.get(args[0])
+
+    file("etc/shadow", "root:!:0:0:0:0:0:0:\n", 0o640)
+    file("etc/passwd", "root:x:0:0:root:/root:/bin/bash\n")
+    file("usr/bin/sudo", mode=0o4755)
+    file("proc/sys/kernel/randomize_va_space", "2\n")
+    checks, findings = audit(tmp_path, is_root=True, runner=runner)
+    assert len(checks) == 12
+    assert {item.status for item in checks} == {"pass"}
+    assert not findings
+
+    file("usr/bin/unexpected", mode=0o4755)
+    file("etc/unsafe", mode=0o666)
+    file("etc/shadow", "other::0:0:0:0:0:0:\n", 0o644)
+    file("etc/passwd", "other:x:0:0:other:/root:/bin/bash\n")
+    _, findings = audit(tmp_path, is_root=True, runner=runner)
+    assert {item.rule for item in findings} == {
+        "unexpected-suid", "world-writable", "shadow-permissions",
+        "extra-uid-zero", "passwordless-accounts",
+    }
+    assert all(item.technique.id.startswith("T") and item.technique.name for item in findings)
+
+
+def test_nonroot_skips_privileged_checks_even_with_missing_files(tmp_path):
+    calls = []
+
+    def runner(*args):
+        calls.append(args[0])
+
+    checks, findings = audit(tmp_path, is_root=False, runner=runner)
+    assert len(checks) == 12
+    assert all(item.status == "skip" and item.severity for item in checks)
+    assert "Requires root" in {item.detail for item in checks}
+    assert calls == ["apt-config", "findmnt"]
+    assert not findings
+
+
+def test_audit_does_not_edit_live_host(monkeypatch):
+    monkeypatch.setattr("sentinellog.audit._run", lambda *_: None)
+    checks, _ = audit(Path("/"), is_root=False)
+    assert len(checks) == 12

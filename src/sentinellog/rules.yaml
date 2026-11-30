@@ -1,0 +1,12 @@
+ssh_brute_force:
+  enabled: true
+  threshold: 5
+  window_seconds: 300
+ssh_success_after_failures:
+  enabled: true
+  threshold: 3
+  window_seconds: 300
+sudo:
+  enabled: true
+user_created:
+  enabled: true
