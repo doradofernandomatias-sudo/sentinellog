@@ -1,0 +1,17 @@
+Jan 12 09:00:00 demo sshd[1200]: Failed password for invalid user admin from 192.0.2.55 port 41001 ssh2
+Jan 12 09:00:18 demo sshd[1201]: Failed password for invalid user test from 192.0.2.55 port 41002 ssh2
+Jan 12 09:00:42 demo sshd[1202]: Failed password for invalid user admin from 192.0.2.55 port 41003 ssh2
+Jan 12 09:01:16 demo sshd[1203]: Failed password for invalid user guest from 192.0.2.55 port 41004 ssh2
+Jan 12 09:02:11 demo sshd[1204]: Failed password for invalid user admin from 192.0.2.55 port 41005 ssh2
+Jan 12 09:21:08 demo sshd[1205]: Accepted publickey for operator from 203.0.113.17 port 41010 ssh2
+Jan 12 09:31:14 demo sudo[1300]: operator : TTY=pts/0 ; PWD=/home/operator ; USER=root ; COMMAND=/usr/bin/id
+Jan 12 10:00:02 demo sshd[1400]: Failed password for analyst from 198.51.100.42 port 42001 ssh2
+Jan 12 10:00:24 demo sshd[1401]: Failed password for analyst from 198.51.100.42 port 42002 ssh2
+Jan 12 10:00:46 demo sshd[1402]: Failed password for analyst from 198.51.100.42 port 42003 ssh2
+Jan 12 10:01:12 demo sshd[1403]: Failed password for analyst from 198.51.100.42 port 42004 ssh2
+Jan 12 10:01:48 demo sshd[1404]: Failed password for analyst from 198.51.100.42 port 42005 ssh2
+Jan 12 10:02:10 demo sshd[1405]: Accepted password for analyst from 198.51.100.42 port 42006 ssh2
+Jan 12 10:10:30 demo useradd[1500]: new user: name=backup-demo, UID=1004, GID=1004, home=/home/backup-demo, shell=/bin/bash
+Jan 12 10:15:30 demo sshd[1501]: Failed password for operator from 203.0.113.17 port 43141 ssh2
+Jan 12 11:01:01 demo sshd[1502]: Disconnected from 203.0.113.17 port 43141
+Jan 12 11:02:01 demo sshd[1503]: Accepted publickey for operator from 203.0.113.17 port 43142 ssh2

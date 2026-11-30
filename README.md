@@ -1,2 +1,108 @@
-# sentinellog
-Linux security CLI: SSH log analysis, CIS-style hardening audit, MITRE ATT&amp;CK mapping and a static HTML dashboard.
+# SentinelLog
+
+A Linux security CLI for Blue Team log analysis and hardening audits.
+
+**[GitHub Pages dashboard](https://doradofernandomatias-sudo.github.io/sentinellog/)** · [Architecture and learning guide (Spanish)](APRENDIZAJE_Y_ARQUITECTURA.md)
+
+![SentinelLog report showing severity, event volume, source IP charts, and five findings](docs/dashboard.png)
+
+## Install
+
+SentinelLog requires Python 3.11+ and targets Linux. The audit is designed for Ubuntu 22.04 and 24.04.
+
+```bash
+git clone https://github.com/doradofernandomatias-sudo/sentinellog.git
+cd sentinellog
+pipx install --python python3.11 .
+```
+
+## Analyze logs
+
+```bash
+sentinel logs --file samples/auth.log
+sentinel logs --file samples/journal-short-iso.log --format short-iso
+sentinel logs --file samples/journal.jsonl --format json
+sudo journalctl -u ssh.service -o json --no-pager > ssh.jsonl
+sentinel logs --file ssh.jsonl
+```
+
+The synthetic authentication log includes the following findings (condensed output):
+
+| Severity | Finding | Detail |
+| --- | --- | --- |
+| High | SSH brute force | 192.0.2.55: 5 failures in 300s |
+| Low | Sudo command observed | operator used sudo on demo |
+| High | SSH brute force | 198.51.100.42: 5 failures in 300s |
+| Critical | SSH login after failures | analyst on demo from 198.51.100.42 after 5 failures |
+| Medium | Local user created | backup-demo created on demo |
+
+The default thresholds are 5 failures per IP in 300 seconds and 3 failures in 300 seconds before an SSH success for the same host, IP and user. Pass `--rules path/to/rules.yaml` to override the [packaged defaults](src/sentinellog/rules.yaml). Traditional syslog has no year or offset: the parser assumes the most recent matching month/day and interprets the time in the local timezone. Use journal exports when the year or offset matters.
+
+## Audit the host
+
+```bash
+sentinel audit
+sudo "$(command -v sentinel)" audit
+```
+
+The audit is read-only. Elevated privileges allow checks of the effective SSH configuration, firewall, protected directories and local password fields. Without them privileged checks are marked `skip`.
+
+```text
+Check                   Status  Severity  Detail
+PermitRootLogin         skip    high      Requires root
+shadow-permissions      pass    critical  /etc/shadow mode is 0640 (expected at most 0640)
+aslr                    pass    high      kernel.randomize_va_space = 2 (expected 2)
+```
+
+Checks are CIS-style indicators, not a compliance certificate. SSH settings represent `sshd -T` defaults, not every `Match` context; an active firewall or acceptable SUID baseline does not prove the host is secure.
+
+## Export reports
+
+```bash
+sentinel report --html --file samples/auth.log --output report.html
+sentinel report --json --file samples/auth.log --output report.json
+sentinel report --md --audit --output audit.md
+```
+
+Open `report.html` directly in a browser. The tables and counts work offline; the charts load Chart.js from a CDN. Without `--output`, the report is written to stdout. Without `--file`, it audits the local host; add `--audit` to combine both inputs. JSON reports include raw log lines and may contain sensitive data: the public demo is built only from synthetic logs.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | No high or critical findings (low and medium findings are still shown) |
+| 1 | At least one high finding, none critical |
+| 2 | At least one critical finding for a completed scan |
+| 3 | Input, configuration, or output could not be processed |
+
+An invalid CLI invocation can also return 2 with a usage error on stderr. A report from the bundled sample is written successfully and returns 2 because a critical scenario is seeded.
+
+## MITRE ATT&CK mapping
+
+Audit mappings show techniques a weakness can facilitate; they do not assert malicious activity. Sudo use and account creation are also observable behavior, not proof of compromise.
+
+| Finding | MITRE ATT&CK |
+| --- | --- |
+| SSH brute force; excessive SSH attempts allowed | T1110.001 — Password Guessing |
+| SSH success after failures | T1078 — Valid Accounts |
+| Sudo command | T1548.003 — Sudo and Sudo Caching |
+| Local account creation | T1136.001 — Local Account |
+| Root/password SSH settings | T1021.004 — SSH |
+| Inactive firewall | T1046 — Network Service Discovery |
+| Unattended upgrades or ASLR disabled | T1068 — Exploitation for Privilege Escalation |
+| Unexpected SUID | T1548.001 — Setuid and Setgid |
+| World-writable files | T1222.002 — Linux and Mac File and Directory Permissions Modification |
+| Insecure shadow permissions | T1003.008 — /etc/passwd and /etc/shadow |
+| Extra UID 0 or empty password fields | T1078.003 — Local Accounts |
+| Executable /tmp mount | T1059.004 — Unix Shell |
+
+## Develop and publish the demo
+
+```bash
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
+ruff check .
+pytest --cov=sentinellog.parsers --cov-report=term-missing --cov-fail-under=80
+sh samples/build_demo.sh
+```
+
+Open `site/index.html` to preview the demo. For deployment, select **Settings → Pages → Source → GitHub Actions** in the public repository. The Pages workflow generates and deploys the same demo after changes reach `main`, at no hosting cost.

@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install '.[dev]'
+      - run: ruff check .
+      - run: pytest --cov=sentinellog.parsers --cov-report=term-missing --cov-fail-under=80
+      - name: Verify non-root audit
+        run: |
+          test "$(id -u)" -ne 0
+          status=0
+          sentinel audit > audit.log || status=$?
+          test "$status" -le 2
+          test "$(grep -c 'Requires root' audit.log)" -ge 1
+      - name: Build static demo
+        run: sh samples/build_demo.sh

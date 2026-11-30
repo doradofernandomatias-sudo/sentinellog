@@ -1,0 +1,66 @@
+# Aprendizaje y arquitectura de SentinelLog
+
+SentinelLog es una CLI de análisis local y de solo lectura. El flujo de logs es **archivo → eventos normalizados → reglas → hallazgos → reporte**. El flujo de auditoría produce resultados de controles (y un hallazgo por cada control que falla). Typer recibe los argumentos, Rich presenta los resultados en consola y Jinja2 genera el tablero HTML. No hay procesos persistentes ni base de datos.
+
+## De una línea a un evento
+
+En `parsers.py`, `parse_line` separa primero el encabezado del mensaje. En modo `auto` elige el formato línea por línea:
+
+- **auth.log tradicional:** separa el mes/día, la hora, el host y `proceso[pid]: mensaje`. Como no hay año ni zona, toma la fecha anual más reciente compatible con el mes/día y usa la zona local. No sirve para inferir con precisión la fecha de archivos archivados de otros años.
+- **journalctl short-iso:** lee la fecha ISO 8601 con su offset, además del mismo encabezado de host y proceso. También reconoce el formato ISO que escribe rsyslog en instalaciones modernas de Ubuntu.
+- **journalctl JSON:** carga un objeto por línea. `__REALTIME_TIMESTAMP` contiene microsegundos Unix; `MESSAGE`, el mensaje; `_HOSTNAME`, el host. Usa `SYSLOG_IDENTIFIER` o `_COMM` para el proceso, y `SYSLOG_PID` o `_PID` para el identificador.
+
+Los tres producen un `Event`: fecha en UTC, host, proceso, PID opcional, tipo, usuario opcional, IP origen opcional y línea original. El proceso y el mensaje identifican fallos y éxitos de SSH, uso de sudo y altas de usuarios. Las IP válidas se normalizan, incluso en IPv6. Un mensaje bien formado que no corresponde a esos casos se registra como `other`; una línea no vacía sin encabezado válido aumenta el contador de líneas ignoradas.
+
+## Cómo funciona la ventana deslizante
+
+`detection.py` ordena los eventos por fecha para no depender del orden del export. Guarda una cola de fechas de fallos por IP, no un contador fijo que reinicia cada cinco minutos:
+
+1. Al llegar un fallo, calcula **corte = hora del evento − tamaño de la ventana**.
+2. Quita de la cola las fechas anteriores al corte. Un evento justo en el corte todavía cuenta.
+3. Agrega el fallo nuevo. Al llegar a 5 fallos en 300 segundos se emite un hallazgo alto, con IP, número de intentos y ventana. No se emite uno nuevo por cada fallo mientras el recuento continúa por encima del umbral.
+
+Por ejemplo, fallos a las 10:00:00, 10:00:30 y 10:01:30 pertenecen a la ventana de un evento a las 10:04:00; el primero ya no pertenece a la de las 10:05:01. La correlación de **éxito tras fallos** usa una cola independiente por host, IP y usuario: tres fallos recientes seguidos de un éxito generan un hallazgo crítico. El éxito consume ese historial para no repetir el hallazgo con otra conexión aceptada. El patrón amerita investigación, no demuestra por sí solo una intrusión.
+
+## Los 12 controles de hardening
+
+`audit.py` asigna severidad y devuelve `pass`, `fail` o `skip`. Los fallos tienen mapeo MITRE ATT&CK contextual; los controles omitidos no son hallazgos. Se omite un control cuando requiere root o no se logra inspeccionar su dato.
+
+| Control | Criterio | Severidad si falla |
+| --- | --- | --- |
+| PermitRootLogin | La configuración efectiva general de `sshd -T` dice `no`. | Alta |
+| PasswordAuthentication | La configuración efectiva general de SSH dice `no`. | Alta |
+| MaxAuthTries | SSH permite entre 1 y 4 intentos. | Media |
+| Firewall | UFW está activo o nftables tiene una cadena base con un enlace de entrada (`hook input`). No evalúa la política completa. | Alta |
+| Actualizaciones automáticas | `unattended-upgrades` está instalado y habilitado en la configuración periódica efectiva de APT. | Media |
+| SUID inesperado | No se detectan archivos regulares con el bit SUID fuera de la lista base en `/usr`. Adaptá esa lista al contexto de la distribución. | Alta |
+| Escritura para cualquiera | No hay archivos regulares en `/etc` y `/usr/bin` con permiso de escritura para otros. | Alta |
+| Permisos de shadow | `/etc/shadow` es un archivo regular con permisos como máximo `0640`. | Crítica |
+| UID 0 adicional | Solo `root` tiene UID 0 en `/etc/passwd`. | Crítica |
+| Contraseñas vacías | No hay campos de contraseña vacíos en `/etc/shadow`. Un campo bloqueado no es vacío. | Crítica |
+| /tmp sin ejecución | El montaje que cubre `/tmp` tiene la opción `noexec`. | Media |
+| ASLR | `kernel.randomize_va_space` tiene el valor `2`. | Alta |
+
+## Mantener y ampliar las reglas
+
+Los valores por defecto están en `src/sentinellog/rules.yaml` y se incluyen en el paquete. Guardá tus cambios en otro `rules.yaml` y pasalo con `--rules`. Solo hace falta declarar las claves que querés cambiar:
+
+```yaml
+ssh_brute_force:
+  threshold: 7
+  window_seconds: 180
+ssh_success_after_failures:
+  threshold: 4
+sudo:
+  enabled: false
+```
+
+```bash
+sentinel logs --file samples/auth.log --rules rules.yaml
+```
+
+`enabled` es booleano; `threshold` y `window_seconds` son enteros positivos y aplican solo a las reglas de SSH. Un umbral menor aumenta la sensibilidad y puede producir más falsos positivos.
+
+Para agregar una **regla nueva**, definí sus claves y valores en el YAML del paquete, y su comportamiento en `detect`. Si la señal todavía no se normaliza, agregá su clasificación en el parser. Creá el `Finding` con severidad, evidencia y técnica MITRE (ID y nombre), y agregá casos sintéticos para el caso positivo, los casos que no deben disparar y los límites de la ventana. YAML es configuración de detectores conocidos, no ejecuta expresiones.
+
+El comando `report` comparte los mismos hallazgos. Su HTML no necesita servidor: el contenido estático funciona sin conexión y los gráficos usan Chart.js por CDN. El workflow de Pages ejecuta el reporte con los logs sintéticos de `samples/`, nunca con los logs privados de una máquina.

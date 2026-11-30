@@ -1,0 +1,3 @@
+{"__REALTIME_TIMESTAMP":"1768208400000000","_HOSTNAME":"demo","SYSLOG_IDENTIFIER":"sshd","_PID":"1200","MESSAGE":"Failed password for invalid user admin from 192.0.2.55 port 41001 ssh2"}
+{"__REALTIME_TIMESTAMP":"1768208530000000","_HOSTNAME":"demo","SYSLOG_IDENTIFIER":"sshd","_PID":"1201","MESSAGE":"Accepted publickey for operator from 203.0.113.17 port 41010 ssh2"}
+{"__REALTIME_TIMESTAMP":"1768210274000000","_HOSTNAME":"demo","SYSLOG_IDENTIFIER":"sudo","_PID":"1300","MESSAGE":"operator : TTY=pts/0 ; PWD=/home/operator ; USER=root ; COMMAND=/usr/bin/id"}
