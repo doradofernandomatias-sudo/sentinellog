@@ -95,3 +95,11 @@ def test_firewall_ignores_hook_input_in_nftables_comment(tmp_path):
     checks, findings = audit(tmp_path, is_root=True, runner=runner)
     assert next(check.status for check in checks if check.id == "firewall") == "fail"
     assert any(finding.rule == "firewall" for finding in findings)
+
+
+def test_firewall_skips_when_alternate_root_cannot_query_live_state(tmp_path):
+    checks, findings = audit(tmp_path, is_root=True)
+    firewall = next(check for check in checks if check.id == "firewall")
+    assert firewall.status == "skip"
+    assert "alternate root" in firewall.detail
+    assert not any(finding.rule == "firewall" for finding in findings)

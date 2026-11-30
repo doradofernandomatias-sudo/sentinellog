@@ -47,6 +47,7 @@ class LinuxAudit:
     root: Path
     run: Runner
     ssh_settings: str | None
+    can_query_firewall: bool
 
     def read(self, path: str) -> str:
         return (self.root / path).read_text(encoding="utf-8")
@@ -61,6 +62,8 @@ class LinuxAudit:
         return "skip", f"{key} unavailable in effective configuration"
 
     def firewall(self) -> Result:
+        if not self.can_query_firewall:
+            return "skip", "Live firewall state unavailable for an alternate root"
         ufw = self.run("ufw", "status")
         if ufw is not None and "Status: active" in ufw.splitlines():
             return "pass", "ufw is active"
@@ -153,7 +156,7 @@ def audit(
     privileged = os.geteuid() == 0 if is_root is None else is_root
     live = root.resolve() == Path("/")
     run = runner or (_run if live else lambda *_: None)
-    linux = LinuxAudit(root, run, run("sshd", "-T") if privileged else None)
+    linux = LinuxAudit(root, run, run("sshd", "-T") if privileged else None, live or runner is not None)
     remote = Technique("T1021.004", "SSH")
     accounts = Technique("T1078.003", "Local Accounts")
     elevation = Technique("T1548.001", "Setuid and Setgid")
