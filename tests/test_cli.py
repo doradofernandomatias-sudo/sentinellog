@@ -39,6 +39,10 @@ def test_report_formats(flags, marker, tmp_path):
     assert result.exit_code == 2
     data = output.read_text()
     assert marker in data
+    if flags == "--html":
+        assert 'src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"' in data
+        assert re.search(r'integrity="sha384-[A-Za-z0-9+/]{64}"', data)
+        assert 'crossorigin="anonymous"' in data
     if flags == "--json":
         parsed = json.loads(data)
         assert len(parsed["events"]) == 17
