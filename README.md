@@ -1,20 +1,23 @@
 # SentinelLog
 
-A Linux security CLI for Blue Team log analysis and hardening audits.
+A local Linux CLI for investigating authentication logs and checking host hardening. It runs on demand and needs no server or database.
 
-**[GitHub Pages dashboard](https://doradofernandomatias-sudo.github.io/sentinellog/)** · [Architecture and learning guide (Spanish)](APRENDIZAJE_Y_ARQUITECTURA.md)
+**[Live dashboard (synthetic data)](https://doradofernandomatias-sudo.github.io/sentinellog/)** · [Maintainer guide (Spanish)](MAINTAINER_GUIDE.md) · [Architecture guide (Spanish)](APRENDIZAJE_Y_ARQUITECTURA.md)
 
 ![SentinelLog demo showing authentication findings, all 12 hardening checks, and their pass, fail, and skip counts](docs/dashboard.png)
 
 ## Install
 
-SentinelLog requires Python 3.11+ and targets Linux. The audit is designed for Ubuntu 22.04 and 24.04.
+SentinelLog requires Python 3.11+ and targets Linux. The audit is designed for Ubuntu 22.04 and 24.04. Install Python 3.11, Git and [pipx](https://pipx.pypa.io/stable/installation/) before running:
 
 ```bash
 git clone https://github.com/doradofernandomatias-sudo/sentinellog.git
 cd sentinellog
 pipx install --python python3.11 .
+sentinel --help
 ```
+
+Use `sentinel logs` to investigate an export, `sentinel audit` to check the local host, or `sentinel report` to create an HTML, JSON, or Markdown report.
 
 ## Analyze logs
 
@@ -124,4 +127,6 @@ sh samples/build_demo.sh
 
 Open `site/index.html` to preview the demo. It combines synthetic authentication logs with all 12 checks against the staged [Ubuntu sample root](samples/rootfs). The build applies the fixture's file modes to a temporary copy and uses synthetic command outputs for host-dependent checks. It does not audit the runner or need root. The `/tmp` check skips because the fixture has an `fstab` entry but no live mount result.
 
-For deployment, select **Settings → Pages → Source → GitHub Actions** in the public repository. The Pages workflow generates and deploys the same demo after changes reach `main`, at no hosting cost.
+GitHub Actions runs lint and tests on Ubuntu 22.04 and 24.04, builds a wheel and source distribution, scans Git history with Gitleaks, and analyzes Python with CodeQL. Dependabot checks Python dependencies and Actions references weekly.
+
+For deployment, select **Settings → Pages → Source → GitHub Actions** in the public repository. The Pages workflow builds and deploys this synthetic dashboard after changes reach `main`. GitHub Pages hosts the public static demo at no cost; it does not run the CLI or receive production logs.
