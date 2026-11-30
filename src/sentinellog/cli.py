@@ -101,8 +101,8 @@ def _write_report(output: Path, content: str) -> None:
                 report_file.write(content + "\n")
             return
 
-    output = output.resolve()
-    report_file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False)
+    directory = os.path.realpath(os.path.dirname(output) or ".", strict=True)
+    report_file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False)
     temporary_path = Path(report_file.name)
     try:
         with report_file:

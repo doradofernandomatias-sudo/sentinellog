@@ -68,6 +68,28 @@ def test_report_restricts_and_replaces_existing_output(tmp_path):
     assert json.loads(output.read_text())["ignored_lines"] == 0
 
 
+def test_report_does_not_skip_missing_path_components(tmp_path, monkeypatch):
+    output = tmp_path / "report.json"
+    output.write_text("previous contents")
+    invalid_path = tmp_path / "missing" / ".." / output.name
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    result = runner.invoke(app, ["report", "--json", "--output", str(invalid_path)])
+    assert result.exit_code == 3
+    assert output.read_text() == "previous contents"
+
+
+def test_report_uses_the_parent_of_a_symlink_target_for_dot_dot(tmp_path, monkeypatch):
+    nested = tmp_path / "actual" / "nested"
+    nested.mkdir(parents=True)
+    link = tmp_path / "link"
+    link.symlink_to(nested, target_is_directory=True)
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    result = runner.invoke(app, ["report", "--json", "--output", str(link / ".." / "report.json")])
+    assert result.exit_code == 0
+    assert json.loads((nested.parent / "report.json").read_text())["events"] == []
+    assert not (tmp_path / "report.json").exists()
+
+
 def test_report_writes_to_dev_null():
     result = runner.invoke(app, [
         "report", "--json", "--file", str(ROOT / "samples/auth.log"), "--output", os.devnull,
