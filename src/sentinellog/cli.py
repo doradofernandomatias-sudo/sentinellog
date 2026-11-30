@@ -66,6 +66,15 @@ def _print_checks(checks: list[Check]) -> None:
     Console().print(table)
 
 
+def _same_path(output: Path, source: Path) -> bool:
+    if output.resolve() == source.resolve():
+        return True
+    try:
+        return output.samefile(source)
+    except FileNotFoundError:
+        return False
+
+
 @app.command()
 def logs(
     file: Annotated[Path, typer.Option(help="Authentication log or journalctl export.")],
@@ -106,6 +115,16 @@ def report(
         typer.echo("Provide one of --html, --json or --md; --rules and --format require --file.",
                    err=True)
         raise typer.Exit(3)
+    if output is not None:
+        try:
+            overlaps = any(source is not None and _same_path(output, source)
+                           for source in (file, rules))
+        except (OSError, RuntimeError) as error:
+            typer.echo(f"Error: could not verify report output path: {error}", err=True)
+            raise typer.Exit(3) from error
+        if overlaps:
+            typer.echo("Error: --output must not overwrite the input log or rules file.", err=True)
+            raise typer.Exit(2)
     events, findings, ignored = _analyze(file, format, rules) if file else ([], [], 0)
     checks = []
     if include_audit or not file:

@@ -59,6 +59,30 @@ def test_html_escapes_untrusted_log_fields(tmp_path):
     assert "<script>alert(1)</script>" not in result.stdout
 
 
+@pytest.mark.parametrize(("source_file", "alias"), [
+    ("auth.log", "same"), ("auth.log", "symlink"), ("rules.yaml", "hardlink"),
+])
+def test_report_cannot_overwrite_its_inputs(source_file, alias, tmp_path):
+    log = tmp_path / "auth.log"
+    rules = tmp_path / "rules.yaml"
+    log.write_bytes((ROOT / "samples/auth.log").read_bytes())
+    rules.write_text("sudo: {enabled: false}\n")
+    original = [source.read_bytes() for source in (log, rules)]
+    source = tmp_path / source_file
+    output = source if alias == "same" else tmp_path / "alias"
+    if alias == "symlink":
+        output.symlink_to(source)
+    elif alias == "hardlink":
+        output.hardlink_to(source)
+
+    result = runner.invoke(app, [
+        "report", "--html", "--file", str(log), "--rules", str(rules), "--output", str(output),
+    ])
+    assert result.exit_code == 2
+    assert "--output must not overwrite the input log or rules file" in result.stderr
+    assert [source.read_bytes() for source in (log, rules)] == original
+
+
 def test_high_finding_and_processing_error_use_different_exit_codes(tmp_path):
     log = tmp_path / "auth.log"
     sample = (ROOT / "samples/auth.log").read_text().splitlines(keepends=True)
