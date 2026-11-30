@@ -1,0 +1,3 @@
+permitrootlogin no
+passwordauthentication yes
+maxauthtries 4
