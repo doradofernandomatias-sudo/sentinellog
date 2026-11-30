@@ -1,3 +1,4 @@
+import errno
 import os
 import stat
 import sys
@@ -81,14 +82,22 @@ def _same_path(output: Path, source: Path) -> bool:
         return False
 
 
+def _check_report_stream_owner(info: os.stat_result, output: Path) -> None:
+    if ((stat.S_ISFIFO(info.st_mode) or stat.S_ISSOCK(info.st_mode))
+            and info.st_uid != os.geteuid()):
+        raise PermissionError(errno.EACCES, "Report stream must be owned by the current user", output)
+
+
 def _write_report(output: Path, content: str) -> None:
     try:
-        mode = output.stat().st_mode
+        info = output.stat()
     except FileNotFoundError:
         pass
     else:
-        if not stat.S_ISREG(mode):
+        if not stat.S_ISREG(info.st_mode):
+            _check_report_stream_owner(info, output)
             with os.fdopen(os.open(output, os.O_WRONLY), "w", encoding="utf-8") as report_file:
+                _check_report_stream_owner(os.fstat(report_file.fileno()), output)
                 report_file.write(content + "\n")
             return
 

@@ -3,7 +3,8 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from stat import S_IMODE, S_ISFIFO
+from stat import S_IFIFO, S_IFSOCK, S_IMODE, S_ISFIFO
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -101,6 +102,23 @@ def test_report_writes_to_anonymous_pipe(monkeypatch):
     finally:
         os.close(reader)
         os.close(writer)
+
+
+@pytest.mark.parametrize("stream_type", [S_IFIFO, S_IFSOCK])
+def test_report_rejects_streams_owned_by_another_user(tmp_path, monkeypatch, stream_type):
+    output = tmp_path / "stream"
+    original_stat = Path.stat
+
+    def stat_path(path, *args, **kwargs):
+        if path == output:
+            return SimpleNamespace(st_mode=stream_type | 0o600, st_uid=os.geteuid() + 1)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stat_path)
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    result = runner.invoke(app, ["report", "--json", "--output", str(output)])
+    assert result.exit_code == 3
+    assert "Report stream must be owned by the current user" in result.stderr
 
 
 @pytest.mark.parametrize("args", [["audit"], ["report", "--json"]])

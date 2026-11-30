@@ -78,7 +78,7 @@ sentinel report --md --audit --output audit.md
 
 Open `report.html` directly in a browser. The tables and counts work offline; the charts load Chart.js from a CDN. Without `--file`, it audits the local host; add `--audit` to combine both inputs. JSON reports include raw log lines and may contain sensitive data: the public demo is built only from synthetic logs.
 
-Without `--output`, the report is written to stdout. Regular output files are created or atomically replaced with owner-only permissions (`0600`). Existing destinations such as named pipes and `/dev/null` are written to without changing their permissions. Shell redirection is not covered.
+Without `--output`, the report is written to stdout. Regular output files are created or atomically replaced with owner-only permissions (`0600`). Existing destinations such as named pipes and `/dev/null` are written to without changing their permissions. Pipes and sockets must be owned by the user running SentinelLog. Shell redirection is not covered.
 
 | Exit code | Meaning |
 | --- | --- |
