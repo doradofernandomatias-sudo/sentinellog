@@ -92,9 +92,9 @@ class LinuxAudit:
         enable = settings.get("PERIODIC", "1")
         periodic = (int(enable) != 0 if re.fullmatch(r"[+-]?[0-9]+", enable)
                     else enable.casefold() not in {"", "false"})
-        enabled = periodic and (
-            interval == "always" or re.fullmatch(r"0*[1-9][0-9]*[smhd]?", interval) is not None
-        )
+        seconds = re.fullmatch(r"0*[1-9][0-9]*s", interval)
+        shell_arithmetic = re.fullmatch(r"(?:[1-9][0-9]*|0+[1-7][0-7]*)[mhd]?", interval)
+        enabled = periodic and (interval == "always" or seconds is not None or shell_arithmetic is not None)
         installed = self.run("dpkg-query", "-W", "-f=${db:Status-Status}", "unattended-upgrades")
         return _result(enabled and installed == "installed",
                        "unattended-upgrades must be installed and enabled in APT")
