@@ -15,12 +15,18 @@ from rich.table import Table
 from rich.text import Text
 
 from sentinellog.audit import audit as run_audit
+from sentinellog.demo import build_demo as render_demo
 from sentinellog.detection import detect, load_rules
 from sentinellog.models import Check, Event, Finding
 from sentinellog.parsers import parse_lines
 from sentinellog.reporting import render
 
 app = typer.Typer(help="Analyze Linux security logs and audit host hardening.", no_args_is_help=True)
+
+
+@app.command("build-demo", hidden=True)
+def build_demo(samples: Path, output: Path) -> None:
+    render_demo(samples, output)
 
 
 class LogFormat(StrEnum):

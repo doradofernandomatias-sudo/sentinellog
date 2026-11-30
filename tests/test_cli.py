@@ -10,7 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from sentinellog.cli import app
-from sentinellog.models import Check
+from sentinellog.models import Check, Technique
 
 ROOT = Path(__file__).resolve().parents[1]
 runner = CliRunner()
@@ -162,7 +162,7 @@ def test_report_rejects_streams_owned_by_another_user(tmp_path, monkeypatch, str
 @pytest.mark.parametrize(("status", "strict_exit"), [("skip", 4), ("pass", 0)])
 def test_strict_audit_reports_incomplete_checks(monkeypatch, args, status, strict_exit):
     monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: (
-        [Check("sample-check", status, "high", "Example detail")], [],
+        [Check("sample-check", status, "high", "Example detail", Technique("T1021.004", "SSH"))], [],
     ))
     assert runner.invoke(app, args).exit_code == 0
     result = runner.invoke(app, [*args, "--strict"])

@@ -4,8 +4,9 @@ set -eu
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 out=${1:-"$repo/site"}
 mkdir -p "$out"
-status=0
-sentinel report --html --file "$repo/samples/auth.log" --output "$out/index.html" || status=$?
-[ "$status" -eq 2 ]
+if command -v sentinel > /dev/null 2>&1; then
+    sentinel build-demo "$repo/samples" "$out/index.html"
+else
+    "${PYTHON:-python3}" -m sentinellog build-demo "$repo/samples" "$out/index.html"
+fi
 test -s "$out/index.html"
-chmod 644 "$out/index.html"
