@@ -1,4 +1,3 @@
-import sys
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
@@ -8,7 +7,6 @@ from sentinellog.detection import detect, load_rules
 from sentinellog.parsers import parse_lines
 from sentinellog.reporting import render
 
-SAMPLES = Path(__file__).resolve().parent
 _COMMAND_OUTPUT = {
     "sshd": "sshd-effective.txt",
     "nft": "nft-ruleset.json",
@@ -18,14 +16,14 @@ _COMMAND_OUTPUT = {
 _FILE_MODES = {"etc/shadow": 0o640, "etc/demo-app.conf": 0o666, "usr/bin/demo-helper": 0o4700}
 
 
-def build(output: Path) -> None:
-    with (SAMPLES / "auth.log").open(encoding="utf-8") as source:
+def build_demo(samples: Path, output: Path) -> None:
+    with (samples / "auth.log").open(encoding="utf-8") as source:
         events, ignored = parse_lines(source)
     findings = detect(events, load_rules())
 
     with TemporaryDirectory() as directory:
         root = Path(directory) / "rootfs"
-        copytree(SAMPLES / "rootfs", root)
+        copytree(samples / "rootfs", root)
         for name, mode in _FILE_MODES.items():
             (root / name).chmod(mode)
 
@@ -42,7 +40,3 @@ def build(output: Path) -> None:
         source_label="Synthetic authentication logs and a staged Ubuntu audit fixture.",
     )
     output.write_text(content + "\n", encoding="utf-8")
-
-
-if __name__ == "__main__":
-    build(Path(sys.argv[1]))

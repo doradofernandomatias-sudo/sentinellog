@@ -1,14 +1,28 @@
 import json
+import os
 import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_pages_demo_build_includes_auth_findings_and_all_audit_checks(tmp_path):
-    subprocess.run(["sh", "samples/build_demo.sh", str(tmp_path)], cwd=ROOT, check=True)
-    report = (tmp_path / "index.html").read_text(encoding="utf-8")
+@pytest.mark.parametrize("console_script", [True, False])
+def test_pages_demo_build_includes_auth_findings_and_all_audit_checks(tmp_path, console_script):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for command in ("sh", "dirname", "mkdir"):
+        (bin_dir / command).symlink_to(shutil.which(command))
+    if console_script:
+        (bin_dir / "sentinel").symlink_to(shutil.which("sentinel"))
+    output = tmp_path / "report"
+    env = {**os.environ, "PATH": str(bin_dir), "PYTHON": "no-python" if console_script else sys.executable}
+    subprocess.run(["sh", "samples/build_demo.sh", str(output)], cwd=ROOT, env=env, check=True)
+    report = (output / "index.html").read_text(encoding="utf-8")
 
     assert "Synthetic authentication logs and a staged Ubuntu audit fixture." in report
     assert "192.0.2.55: 5 failures in 300s" in report
