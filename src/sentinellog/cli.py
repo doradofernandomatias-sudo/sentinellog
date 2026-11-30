@@ -1,8 +1,10 @@
 import os
+import stat
 import sys
 from collections.abc import Iterable
 from enum import StrEnum
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Annotated
 
 import typer
@@ -80,14 +82,33 @@ def _same_path(output: Path, source: Path) -> bool:
 
 
 def _write_report(output: Path, content: str) -> None:
-    fd = os.open(output, os.O_WRONLY | os.O_CREAT, 0o600)
+    output = output.resolve()
     try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8", closefd=False) as report_file:
-            report_file.truncate(0)
+        mode = output.stat().st_mode
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISREG(mode):
+            fd = os.open(output, os.O_WRONLY)
+            try:
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8", closefd=False) as report_file:
+                    report_file.truncate(0)
+                    report_file.write(content + "\n")
+            finally:
+                os.close(fd)
+            return
+
+    report_file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False)
+    temporary_path = Path(report_file.name)
+    try:
+        with report_file:
+            os.fchmod(report_file.fileno(), 0o600)
             report_file.write(content + "\n")
-    finally:
-        os.close(fd)
+        os.replace(temporary_path, output)
+    except BaseException:
+        temporary_path.unlink(missing_ok=True)
+        raise
 
 
 @app.command()
@@ -156,7 +177,7 @@ def report(
             _write_report(output, content)
         else:
             sys.stdout.write(content + "\n")
-    except OSError as error:
+    except (OSError, RuntimeError) as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(3) from error
     raise typer.Exit(_status(findings, checks if strict else ()))

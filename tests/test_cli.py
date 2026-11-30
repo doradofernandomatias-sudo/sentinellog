@@ -57,10 +57,12 @@ def test_report_restricts_and_replaces_existing_output(tmp_path):
     output = tmp_path / "report.json"
     output.write_text("previous contents" * 1000)
     output.chmod(0o664)
+    previous_inode = output.stat().st_ino
     result = runner.invoke(app, [
         "report", "--json", "--file", str(ROOT / "samples/auth.log"), "--output", str(output),
     ])
     assert result.exit_code == 2
+    assert output.stat().st_ino != previous_inode
     assert S_IMODE(output.stat().st_mode) == 0o600
     assert json.loads(output.read_text())["ignored_lines"] == 0
 
