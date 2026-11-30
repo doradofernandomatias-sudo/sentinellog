@@ -48,6 +48,7 @@ class LinuxAudit:
     run: Runner
     ssh_settings: str | None
     can_query_firewall: bool
+    fixture_shadow_owner: tuple[int, int] | None = None
 
     def read(self, path: str) -> str:
         return (self.root / path).read_text(encoding="utf-8")
@@ -121,9 +122,28 @@ class LinuxAudit:
         return _result(not unsafe, ", ".join(unsafe) or "No world-writable files in /etc or /usr/bin")
 
     def shadow_mode(self) -> Result:
-        mode = (self.root / "etc/shadow").lstat().st_mode
-        safe = stat.S_ISREG(mode) and not mode & 0o7137
-        return _result(safe, f"/etc/shadow mode is {stat.S_IMODE(mode):04o} (expected at most 0640)")
+        info = (self.root / "etc/shadow").lstat()
+        mode = info.st_mode
+        uid, gid = self.fixture_shadow_owner or (info.st_uid, info.st_gid)
+        safe = stat.S_ISREG(mode) and not mode & 0o7137 and uid == 0 and self._shadow_group(gid)
+        return _result(
+            safe,
+            f"/etc/shadow mode is {stat.S_IMODE(mode):04o}, UID {uid}, GID {gid}"
+            " (expected regular file, at most 0640, root:root or root:shadow)",
+        )
+
+    def _shadow_group(self, gid: int) -> bool:
+        if gid == 0:
+            return True
+        try:
+            groups = self.read("etc/group")
+        except FileNotFoundError:
+            return False
+        for line in groups.splitlines():
+            fields = line.split(":")
+            if len(fields) == 4 and fields[0] == "shadow" and fields[2].isdecimal():
+                return int(fields[2]) == gid
+        return False
 
     def uid_zero(self) -> Result:
         extra = []
@@ -153,12 +173,16 @@ class LinuxAudit:
 
 
 def audit(
-    root: Path = Path("/"), *, is_root: bool | None = None, runner: Runner | None = None
+    root: Path = Path("/"), *, is_root: bool | None = None, runner: Runner | None = None,
+    fixture_shadow_owner: tuple[int, int] | None = None,
 ) -> tuple[list[Check], list[Finding]]:
     privileged = os.geteuid() == 0 if is_root is None else is_root
     live = root.resolve() == Path("/")
     run = runner or (_run if live else lambda *_: None)
-    linux = LinuxAudit(root, run, run("sshd", "-T") if privileged else None, live or runner is not None)
+    linux = LinuxAudit(
+        root, run, run("sshd", "-T") if privileged else None, live or runner is not None,
+        fixture_shadow_owner=fixture_shadow_owner if not live and runner is not None else None,
+    )
     remote = Technique("T1021.004", "SSH")
     accounts = Technique("T1078.003", "Local Accounts")
     elevation = Technique("T1548.001", "Setuid and Setgid")

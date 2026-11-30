@@ -17,6 +17,17 @@ def test_authlog_uses_reference_year_and_normalizes_ipv6():
     assert event.raw == line
 
 
+@pytest.mark.parametrize(("reference", "year"), [
+    (datetime(2024, 3, 1, tzinfo=UTC), 2024),
+    (datetime(2025, 3, 1, tzinfo=UTC), 2024),
+    (datetime(2024, 2, 28, tzinfo=UTC), 2020),
+    (datetime(2101, 3, 1, tzinfo=UTC), 2096),
+])
+def test_authlog_finds_most_recent_leap_day(reference, year):
+    event = parse_line("Feb 29 12:00:00 demo sshd: sample", "authlog", reference=reference)
+    assert event.timestamp == datetime(year, 2, 29, 12, tzinfo=UTC)
+
+
 @pytest.mark.parametrize("name,format", [
     ("journal.jsonl", "json"),
     ("journal-short-iso.log", "short-iso"),

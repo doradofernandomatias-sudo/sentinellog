@@ -33,10 +33,13 @@ def build_demo(samples: Path, output: Path) -> None:
             path = root / "command-output" / _COMMAND_OUTPUT[command]
             return path.read_text(encoding="utf-8").rstrip("\n")
 
-        checks, audit_findings = audit(root, is_root=True, runner=fixture_runner)
+        checks, audit_findings = audit(
+            root, is_root=True, runner=fixture_runner, fixture_shadow_owner=(0, 0),
+        )
 
     content = render(
         "html", events, findings + audit_findings, checks, ignored,
         source_label="Synthetic authentication logs and a staged Ubuntu audit fixture.",
     )
     output.write_text(content + "\n", encoding="utf-8")
+    output.chmod(0o644)

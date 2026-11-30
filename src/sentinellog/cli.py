@@ -1,6 +1,11 @@
+import errno
+import os
+import stat
 import sys
+from collections.abc import Iterable
 from enum import StrEnum
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Annotated
 
 import typer
@@ -31,7 +36,9 @@ class LogFormat(StrEnum):
     JSON = "json"
 
 
-def _status(findings: list[Finding]) -> int:
+def _status(findings: list[Finding], strict_checks: Iterable[Check] = ()) -> int:
+    if any(check.status == "skip" for check in strict_checks):
+        return 4
     if any(finding.severity == "critical" for finding in findings):
         return 2
     return int(any(finding.severity == "high" for finding in findings))
@@ -81,6 +88,40 @@ def _same_path(output: Path, source: Path) -> bool:
         return False
 
 
+def _check_report_stream_owner(info: os.stat_result, output: Path) -> None:
+    if ((stat.S_ISFIFO(info.st_mode) or stat.S_ISSOCK(info.st_mode))
+            and info.st_uid != os.geteuid()):
+        raise PermissionError(errno.EACCES, "Report stream must be owned by the current user", output)
+
+
+def _write_report(output: Path, content: str) -> None:
+    try:
+        info = output.stat()
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISREG(info.st_mode):
+            _check_report_stream_owner(info, output)
+            with os.fdopen(os.open(output, os.O_WRONLY), "w", encoding="utf-8") as report_file:
+                _check_report_stream_owner(os.fstat(report_file.fileno()), output)
+                report_file.write(content + "\n")
+            return
+        if not os.access(output, os.W_OK, effective_ids=True):
+            raise PermissionError(errno.EACCES, "Report destination is not writable", output)
+
+    directory = os.path.realpath(os.path.dirname(output) or ".", strict=True)
+    report_file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False)
+    temporary_path = Path(report_file.name)
+    try:
+        with report_file:
+            os.fchmod(report_file.fileno(), 0o600)
+            report_file.write(content + "\n")
+        os.replace(temporary_path, output)
+    except BaseException:
+        temporary_path.unlink(missing_ok=True)
+        raise
+
+
 @app.command()
 def logs(
     file: Annotated[Path, typer.Option(help="Authentication log or journalctl export.")],
@@ -97,12 +138,13 @@ def logs(
 @app.command()
 def audit(
     root: Annotated[Path, typer.Option(help="Inspect an alternate filesystem root.")] = Path("/"),
+    strict: Annotated[bool, typer.Option("--strict", help="Exit 4 if any check is skipped.")] = False,
 ) -> None:
     """Run Linux hardening controls without modifying the host."""
     checks, findings = run_audit(root)
     _print_checks(checks)
     _print_findings(findings)
-    raise typer.Exit(_status(findings))
+    raise typer.Exit(_status(findings, checks if strict else ()))
 
 
 @app.command()
@@ -114,12 +156,16 @@ def report(
     format: Annotated[LogFormat, typer.Option(help="Input log format.")] = LogFormat.AUTO,
     rules: Annotated[Path | None, typer.Option(help="YAML rule overrides.")] = None,
     include_audit: Annotated[bool, typer.Option("--audit", help="Include local audit checks.")] = False,
+    strict: Annotated[bool, typer.Option("--strict", help="Exit 4 if any audit check is skipped.")] = False,
     output: Annotated[Path | None, typer.Option(help="Write to this path instead of stdout.")] = None,
 ) -> None:
     """Render a log and/or local audit report; defaults to auditing the local host."""
     if sum((html, json, md)) != 1 or (file is None and (rules or format != LogFormat.AUTO)):
         typer.echo("Provide one of --html, --json or --md; --rules and --format require --file.",
                    err=True)
+        raise typer.Exit(3)
+    if strict and file is not None and not include_audit:
+        typer.echo("Error: --strict requires an audit; add --audit with --file.", err=True)
         raise typer.Exit(3)
     if output is not None:
         try:
@@ -139,10 +185,10 @@ def report(
     content = render("html" if html else "json" if json else "md", events, findings, checks, ignored)
     try:
         if output:
-            output.write_text(content + "\n", encoding="utf-8")
+            _write_report(output, content)
         else:
             sys.stdout.write(content + "\n")
-    except OSError as error:
+    except (OSError, RuntimeError) as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(3) from error
-    raise typer.Exit(_status(findings))
+    raise typer.Exit(_status(findings, checks if strict else ()))

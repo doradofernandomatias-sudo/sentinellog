@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from stat import S_IMODE
 
 import pytest
 
@@ -24,6 +25,7 @@ def test_pages_demo_build_includes_auth_findings_and_all_audit_checks(tmp_path, 
     subprocess.run(["sh", "samples/build_demo.sh", str(output)], cwd=ROOT, env=env, check=True)
     report = (output / "index.html").read_text(encoding="utf-8")
 
+    assert S_IMODE((output / "index.html").stat().st_mode) == 0o644
     assert "Synthetic authentication logs and a staged Ubuntu audit fixture." in report
     assert "192.0.2.55: 5 failures in 300s" in report
     assert "198.51.100.42: 5 failures in 300s" in report

@@ -1,11 +1,29 @@
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from sentinellog.audit import audit
 
 
-def test_audit_12_pass_and_fail_checks(tmp_path):
+@pytest.fixture
+def set_shadow_ownership(tmp_path, monkeypatch):
+    path = tmp_path / "etc/shadow"
+    original_lstat = Path.lstat
+
+    def set_owner(uid, gid):
+        def lstat(candidate):
+            info = original_lstat(candidate)
+            if candidate == path:
+                return SimpleNamespace(st_mode=info.st_mode, st_uid=uid, st_gid=gid)
+            return info
+
+        monkeypatch.setattr(Path, "lstat", lstat)
+
+    return set_owner
+
+
+def test_audit_12_pass_and_fail_checks(tmp_path, set_shadow_ownership):
     def file(relative, data="", mode=0o644):
         path = tmp_path / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -22,6 +40,7 @@ def test_audit_12_pass_and_fail_checks(tmp_path):
             "findmnt": "rw,nosuid,nodev,noexec\n",
         }.get(args[0])
 
+    set_shadow_ownership(0, 0)
     file("etc/shadow", "root:!:0:0:0:0:0:0:\n", 0o640)
     file("etc/passwd", "root:x:0:0:root:/root:/bin/bash\n")
     file("usr/bin/sudo", mode=0o4755)
@@ -41,6 +60,26 @@ def test_audit_12_pass_and_fail_checks(tmp_path):
         "extra-uid-zero", "passwordless-accounts",
     }
     assert all(item.technique.id.startswith("T") and item.technique.name for item in findings)
+
+
+@pytest.mark.parametrize(("uid", "gid", "expected"), [
+    (0, 0, "pass"),
+    (0, 1234, "pass"),
+    (1000, 1234, "fail"),
+    (0, 1000, "fail"),
+])
+def test_shadow_requires_root_owner_and_root_or_shadow_group(
+    tmp_path, set_shadow_ownership, uid, gid, expected
+):
+    etc = tmp_path / "etc"
+    etc.mkdir()
+    shadow = etc / "shadow"
+    shadow.touch(mode=0o640)
+    (etc / "group").write_text("root:x:0:\nshadow:x:1234:\nother:x:1000:\n")
+    set_shadow_ownership(uid, gid)
+    checks, _ = audit(tmp_path, is_root=False)
+    check = next(check for check in checks if check.id == "shadow-permissions")
+    assert check.status == expected
 
 
 def test_nonroot_skips_privileged_checks_even_with_missing_files(tmp_path):

@@ -3,11 +3,14 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from stat import S_IFIFO, S_IFSOCK, S_IMODE, S_ISFIFO
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
 
 from sentinellog.cli import app
+from sentinellog.models import Check, Technique
 
 ROOT = Path(__file__).resolve().parents[1]
 runner = CliRunner()
@@ -37,6 +40,7 @@ def test_report_formats(flags, marker, tmp_path):
         "report", flags, "--file", str(ROOT / "samples/auth.log"), "--output", str(output),
     ])
     assert result.exit_code == 2
+    assert S_IMODE(output.stat().st_mode) == 0o600
     data = output.read_text()
     assert marker in data
     if flags == "--html":
@@ -48,6 +52,139 @@ def test_report_formats(flags, marker, tmp_path):
         assert len(parsed["events"]) == 17
         assert len(parsed["findings"]) == 5
         assert parsed["ignored_lines"] == 0
+
+
+def test_report_restricts_and_replaces_existing_output(tmp_path):
+    output = tmp_path / "report.json"
+    output.write_text("previous contents" * 1000)
+    output.chmod(0o664)
+    previous_inode = output.stat().st_ino
+    result = runner.invoke(app, [
+        "report", "--json", "--file", str(ROOT / "samples/auth.log"), "--output", str(output),
+    ])
+    assert result.exit_code == 2
+    assert output.stat().st_ino != previous_inode
+    assert S_IMODE(output.stat().st_mode) == 0o600
+    assert json.loads(output.read_text())["ignored_lines"] == 0
+
+
+def test_report_does_not_skip_missing_path_components(tmp_path, monkeypatch):
+    output = tmp_path / "report.json"
+    output.write_text("previous contents")
+    invalid_path = tmp_path / "missing" / ".." / output.name
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    result = runner.invoke(app, ["report", "--json", "--output", str(invalid_path)])
+    assert result.exit_code == 3
+    assert output.read_text() == "previous contents"
+
+
+def test_report_uses_the_parent_of_a_symlink_target_for_dot_dot(tmp_path, monkeypatch):
+    nested = tmp_path / "actual" / "nested"
+    nested.mkdir(parents=True)
+    link = tmp_path / "link"
+    link.symlink_to(nested, target_is_directory=True)
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    result = runner.invoke(app, ["report", "--json", "--output", str(link / ".." / "report.json")])
+    assert result.exit_code == 0
+    assert json.loads((nested.parent / "report.json").read_text())["events"] == []
+    assert not (tmp_path / "report.json").exists()
+
+
+def test_report_refuses_to_replace_a_read_only_file(tmp_path, monkeypatch):
+    output = tmp_path / "report.json"
+    output.write_text("previous contents")
+    output.chmod(0o444)
+    if os.access(output, os.W_OK, effective_ids=True):
+        pytest.skip("Effective user can write read-only files")
+    previous_inode = output.stat().st_ino
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    result = runner.invoke(app, ["report", "--json", "--output", str(output)])
+    assert result.exit_code == 3
+    assert "Report destination is not writable" in result.stderr
+    assert output.stat().st_ino == previous_inode
+    assert output.read_text() == "previous contents"
+
+
+def test_report_writes_to_dev_null():
+    result = runner.invoke(app, [
+        "report", "--json", "--file", str(ROOT / "samples/auth.log"), "--output", os.devnull,
+    ])
+    assert result.exit_code == 2
+
+
+def test_report_writes_to_fifo_without_changing_permissions(tmp_path, monkeypatch):
+    output = tmp_path / "report.pipe"
+    os.mkfifo(output)
+    output.chmod(0o640)
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    reader = os.open(output, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        result = runner.invoke(app, ["report", "--json", "--output", str(output)])
+        assert result.exit_code == 0
+        assert json.loads(os.read(reader, 4096))["events"] == []
+    finally:
+        os.close(reader)
+    assert S_ISFIFO(output.stat().st_mode)
+    assert S_IMODE(output.stat().st_mode) == 0o640
+
+
+def test_report_writes_to_anonymous_pipe(monkeypatch):
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    reader, writer = os.pipe()
+    try:
+        result = runner.invoke(app, ["report", "--json", "--output", f"/proc/self/fd/{writer}"])
+        assert result.exit_code == 0
+        os.set_blocking(reader, False)
+        assert json.loads(os.read(reader, 4096))["events"] == []
+    finally:
+        os.close(reader)
+        os.close(writer)
+
+
+@pytest.mark.parametrize("stream_type", [S_IFIFO, S_IFSOCK])
+def test_report_rejects_streams_owned_by_another_user(tmp_path, monkeypatch, stream_type):
+    output = tmp_path / "stream"
+    original_stat = Path.stat
+
+    def stat_path(path, *args, **kwargs):
+        if path == output:
+            return SimpleNamespace(st_mode=stream_type | 0o600, st_uid=os.geteuid() + 1)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stat_path)
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    result = runner.invoke(app, ["report", "--json", "--output", str(output)])
+    assert result.exit_code == 3
+    assert "Report stream must be owned by the current user" in result.stderr
+
+
+@pytest.mark.parametrize("args", [["audit"], ["report", "--json"]])
+@pytest.mark.parametrize(("status", "strict_exit"), [("skip", 4), ("pass", 0)])
+def test_strict_audit_reports_incomplete_checks(monkeypatch, args, status, strict_exit):
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: (
+        [Check("sample-check", status, "high", "Example detail", Technique("T1021.004", "SSH"))], [],
+    ))
+    assert runner.invoke(app, args).exit_code == 0
+    result = runner.invoke(app, [*args, "--strict"])
+    assert result.exit_code == strict_exit
+    assert status in result.stdout
+
+
+def test_strict_report_requires_an_audit():
+    result = runner.invoke(app, [
+        "report", "--json", "--file", str(ROOT / "samples/auth.log"), "--strict",
+    ])
+    assert result.exit_code == 3
+    assert "--strict requires an audit" in result.stderr
+
+
+def test_privileged_audit_examples_use_the_root_owned_install():
+    readme = (ROOT / "README.md").read_text()
+    invocations = [line for line in readme.splitlines() if line.startswith("sudo ") and " audit" in line]
+    assert invocations
+    assert all(line.startswith("sudo /opt/sentinellog/bin/sentinel audit") for line in invocations)
+    assert (readme.index("\ncd / &&") < readme.index(" -I -m venv ")
+            < readme.index(" -I -m pip install "))
 
 
 def test_html_escapes_untrusted_log_fields(tmp_path):
