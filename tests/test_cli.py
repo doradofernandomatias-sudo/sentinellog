@@ -3,7 +3,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from stat import S_IMODE
+from stat import S_IMODE, S_ISFIFO
 
 import pytest
 from typer.testing import CliRunner
@@ -65,6 +65,29 @@ def test_report_restricts_and_replaces_existing_output(tmp_path):
     assert output.stat().st_ino != previous_inode
     assert S_IMODE(output.stat().st_mode) == 0o600
     assert json.loads(output.read_text())["ignored_lines"] == 0
+
+
+def test_report_writes_to_dev_null():
+    result = runner.invoke(app, [
+        "report", "--json", "--file", str(ROOT / "samples/auth.log"), "--output", os.devnull,
+    ])
+    assert result.exit_code == 2
+
+
+def test_report_writes_to_fifo_without_changing_permissions(tmp_path, monkeypatch):
+    output = tmp_path / "report.pipe"
+    os.mkfifo(output)
+    output.chmod(0o640)
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    reader = os.open(output, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        result = runner.invoke(app, ["report", "--json", "--output", str(output)])
+        assert result.exit_code == 0
+        assert json.loads(os.read(reader, 4096))["events"] == []
+    finally:
+        os.close(reader)
+    assert S_ISFIFO(output.stat().st_mode)
+    assert S_IMODE(output.stat().st_mode) == 0o640
 
 
 @pytest.mark.parametrize("args", [["audit"], ["report", "--json"]])

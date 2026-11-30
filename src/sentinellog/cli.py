@@ -89,14 +89,8 @@ def _write_report(output: Path, content: str) -> None:
         pass
     else:
         if not stat.S_ISREG(mode):
-            fd = os.open(output, os.O_WRONLY)
-            try:
-                os.fchmod(fd, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8", closefd=False) as report_file:
-                    report_file.truncate(0)
-                    report_file.write(content + "\n")
-            finally:
-                os.close(fd)
+            with os.fdopen(os.open(output, os.O_WRONLY), "w", encoding="utf-8") as report_file:
+                report_file.write(content + "\n")
             return
 
     report_file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False)
