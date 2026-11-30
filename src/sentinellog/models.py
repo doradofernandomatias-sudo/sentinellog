@@ -42,3 +42,4 @@ class Check:
     status: Literal["pass", "fail", "skip"]
     severity: Severity
     detail: str
+    technique: Technique

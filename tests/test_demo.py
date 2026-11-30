@@ -1,0 +1,30 @@
+import json
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_pages_demo_build_includes_auth_findings_and_all_audit_checks(tmp_path):
+    subprocess.run(["sh", "samples/build_demo.sh", str(tmp_path)], cwd=ROOT, check=True)
+    report = (tmp_path / "index.html").read_text(encoding="utf-8")
+
+    assert "Synthetic authentication logs and a staged Ubuntu audit fixture." in report
+    assert "192.0.2.55: 5 failures in 300s" in report
+    assert "198.51.100.42: 5 failures in 300s" in report
+    assert re.search(r'<canvas id="audit-status"', report)
+    charts = json.loads(report.split("const charts = ", 1)[1].split(";", 1)[0])
+    assert charts["audit-status"] == [["Pass", 7], ["Fail", 4], ["Skip", 1]]
+
+    table = report.split('id="hardening-checks"', 1)[1].split("</table>", 1)[0]
+    rows = re.findall(r"<tr><td>([^<]+)</td><td class=\"\w+\">(\w+)</td>", table)
+    assert dict(rows) == {
+        "PermitRootLogin": "pass", "PasswordAuthentication": "fail", "MaxAuthTries": "pass",
+        "firewall": "pass", "unattended-upgrades": "pass", "unexpected-suid": "fail",
+        "world-writable": "fail", "shadow-permissions": "pass", "extra-uid-zero": "pass",
+        "passwordless-accounts": "fail", "tmp-noexec": "skip", "aslr": "pass",
+    }
+    assert len(rows) == table.count('href="https://attack.mitre.org/techniques/') == 12
+    assert "T1021.004</a> · SSH" in table
+    assert "Could not query the mount covering /tmp" in table

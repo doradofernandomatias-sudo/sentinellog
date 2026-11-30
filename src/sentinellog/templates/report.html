@@ -15,13 +15,16 @@
     header p, .muted, caption { color: #a5b4cb; }
     .metrics, .charts { display: grid; gap: 14px; margin-bottom: 22px; }
     .metrics { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
-    .charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+    .charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); }
     article, section.table { background: #111c30; border: 1px solid #26344c; border-radius: 14px; padding: 18px; }
     .metric { font-size: 2rem; font-weight: 750; display: block; }
     .critical { color: #ff8d99; }
     .high { color: #ffb87a; }
     .medium { color: #f1d680; }
     .low { color: #86c7fb; }
+    .pass { color: #72e2bc; }
+    .fail { color: #ff8d99; }
+    .skip { color: #a5b4cb; }
     h2 { margin: 0 0 14px; font-size: 1rem; }
     .plot { position: relative; height: 176px; }
     section.table { margin-bottom: 18px; overflow-x: auto; }
@@ -36,14 +39,17 @@
   </style>
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"
           integrity="sha384-b0GXujLkk9eYYSmcSfoyZbfyElGAQnDyY0skCHSG6w3JgTMFnz11ggrTAr7seu9f"
-          crossorigin="anonymous"></script>
+  crossorigin="anonymous"></script>
 </head>
+{% macro technique_link(technique) -%}
+<a href="https://attack.mitre.org/techniques/{{ technique.id|replace('.', '/') }}/">{{ technique.id }}</a> · {{ technique.name }}
+{%- endmacro %}
 <body>
 <main>
   <header>
     <span class="eyebrow">SENTINELLOG / BLUE TEAM</span>
     <h1>Security report</h1>
-    <p>Linux authentication activity and host hardening findings.</p>
+    <p>{{ source_label or "Linux authentication activity and host hardening findings." }}</p>
   </header>
   <section class="metrics" aria-label="Summary">
     <article><span class="metric">{{ event_count }}</span>Parsed events</article>
@@ -55,6 +61,9 @@
     <article><h2>Findings by severity</h2><div class="plot"><canvas id="severity" role="img" aria-label="Findings count by severity"></canvas></div></article>
     <article><h2>Events over time (UTC)</h2><div class="plot"><canvas id="timeline" role="img" aria-label="Parsed events per UTC hour"></canvas></div></article>
     <article><h2>Top source IPs</h2><div class="plot"><canvas id="addresses" role="img" aria-label="Event counts by source IP"></canvas></div></article>
+    {% if checks %}
+    <article><h2>Audit check outcomes</h2><div class="plot"><canvas id="audit-status" role="img" aria-label="Hardening checks by pass, fail and skip status"></canvas></div></article>
+    {% endif %}
   </section>
   <p id="chart-notice" class="muted">Charts require Chart.js from the CDN. The findings below work offline.</p>
   <section class="table">
@@ -64,7 +73,7 @@
       <thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">MITRE ATT&amp;CK</th><th scope="col">Detail</th></tr></thead>
       <tbody>
       {% for result in findings -%}
-        <tr><td class="{{ result.severity }}">{{ result.severity }}</td><td>{{ result.title }}</td><td><a href="https://attack.mitre.org/techniques/{{ result.technique.id|replace('.', '/') }}/">{{ result.technique.id }}</a> · {{ result.technique.name }}</td><td>{{ result.detail }}</td></tr>
+        <tr><td class="{{ result.severity }}">{{ result.severity }}</td><td>{{ result.title }}</td><td>{{ technique_link(result.technique) }}</td><td>{{ result.detail }}</td></tr>
       {% else %}
         <tr><td colspan="4">No findings.</td></tr>
       {% endfor %}
@@ -72,13 +81,14 @@
     </table>
   </section>
   {% if checks %}
-  <section class="table">
+  <section class="table" id="hardening-checks">
     <h2>Hardening checks</h2>
     <table>
-      <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Severity</th><th scope="col">Detail</th></tr></thead>
+      <caption>{{ checks|length }} checks · {{ audit_status['pass'] }} pass · {{ audit_status['fail'] }} fail · {{ audit_status['skip'] }} skip</caption>
+      <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Severity</th><th scope="col">MITRE ATT&amp;CK</th><th scope="col">Detail</th></tr></thead>
       <tbody>
       {% for check in checks -%}
-        <tr><td>{{ check.id }}</td><td>{{ check.status }}</td><td class="{{ check.severity }}">{{ check.severity }}</td><td>{{ check.detail }}</td></tr>
+        <tr><td>{{ check.id }}</td><td class="{{ check.status }}">{{ check.status }}</td><td class="{{ check.severity }}">{{ check.severity }}</td><td>{{ technique_link(check.technique) }}</td><td>{{ check.detail }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -93,6 +103,10 @@
     document.getElementById('chart-notice').hidden = true;
     Chart.defaults.color = '#a5b4cb';
     Chart.defaults.borderColor = '#26344c';
+    const colors = {
+      severity: ['#ff8d99', '#ffb87a', '#f1d680', '#86c7fb'],
+      'audit-status': ['#72e2bc', '#ff8d99', '#a5b4cb']
+    };
     for (const [id, pairs] of Object.entries(charts)) {
       const horizontal = id === 'addresses';
       const line = id === 'timeline';
@@ -102,7 +116,7 @@
           labels: pairs.map(([label]) => label),
           datasets: [{
             data: pairs.map(([, value]) => value),
-            backgroundColor: id === 'severity' ? ['#ff8d99', '#ffb87a', '#f1d680', '#86c7fb'] : '#72e2bc',
+            backgroundColor: colors[id] ?? '#72e2bc',
             borderColor: '#72e2bc',
             borderRadius: 4,
             tension: .25

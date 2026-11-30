@@ -4,7 +4,5 @@ set -eu
 repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 out=${1:-"$repo/site"}
 mkdir -p "$out"
-status=0
-sentinel report --html --file "$repo/samples/auth.log" --output "$out/index.html" || status=$?
-[ "$status" -eq 2 ]
+python "$repo/samples/build_demo.py" "$out/index.html"
 test -s "$out/index.html"

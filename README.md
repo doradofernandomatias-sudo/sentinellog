@@ -4,7 +4,7 @@ A Linux security CLI for Blue Team log analysis and hardening audits.
 
 **[GitHub Pages dashboard](https://doradofernandomatias-sudo.github.io/sentinellog/)** · [Architecture and learning guide (Spanish)](APRENDIZAJE_Y_ARQUITECTURA.md)
 
-![SentinelLog report showing severity, event volume, source IP charts, and five findings](docs/dashboard.png)
+![SentinelLog demo showing authentication findings, all 12 hardening checks, and their pass, fail, and skip counts](docs/dashboard.png)
 
 ## Install
 
@@ -64,7 +64,7 @@ sentinel report --json --file samples/auth.log --output report.json
 sentinel report --md --audit --output audit.md
 ```
 
-Open `report.html` directly in a browser. The tables and counts work offline; the charts load Chart.js from a CDN. Without `--output`, the report is written to stdout. Without `--file`, it audits the local host; add `--audit` to combine both inputs. JSON reports include raw log lines and may contain sensitive data: the public demo is built only from synthetic logs.
+Open `report.html` directly in a browser. The tables and counts work offline; the charts load Chart.js from a CDN. Without `--output`, the report is written to stdout. Without `--file`, it audits the local host; add `--audit` to combine both inputs. JSON reports include raw log lines and may contain sensitive data. The public demo uses only synthetic inputs.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -105,4 +105,6 @@ pytest --cov=sentinellog.parsers --cov-report=term-missing --cov-fail-under=80
 sh samples/build_demo.sh
 ```
 
-Open `site/index.html` to preview the demo. For deployment, select **Settings → Pages → Source → GitHub Actions** in the public repository. The Pages workflow generates and deploys the same demo after changes reach `main`, at no hosting cost.
+Open `site/index.html` to preview the demo. It combines synthetic authentication logs with all 12 checks against the staged [Ubuntu sample root](samples/rootfs). The build applies the fixture's file modes to a temporary copy and uses synthetic command outputs for host-dependent checks. It does not audit the runner or need root. The `/tmp` check skips because the fixture has an `fstab` entry but no live mount result.
+
+For deployment, select **Settings → Pages → Source → GitHub Actions** in the public repository. The Pages workflow generates and deploys the same demo after changes reach `main`, at no hosting cost.

@@ -63,4 +63,10 @@ sentinel logs --file samples/auth.log --rules rules.yaml
 
 Para agregar una **regla nueva**, definí sus claves y valores en el YAML del paquete, y su comportamiento en `detect`. Si la señal todavía no se normaliza, agregá su clasificación en el parser. Creá el `Finding` con severidad, evidencia y técnica MITRE (ID y nombre), y agregá casos sintéticos para el caso positivo, los casos que no deben disparar y los límites de la ventana. YAML es configuración de detectores conocidos, no ejecuta expresiones.
 
-El comando `report` comparte los mismos hallazgos. Su HTML no necesita servidor: el contenido estático funciona sin conexión y los gráficos usan Chart.js por CDN. El workflow de Pages ejecuta el reporte con los logs sintéticos de `samples/`, nunca con los logs privados de una máquina.
+El comando `report` comparte los mismos hallazgos. Su HTML no necesita servidor: el contenido estático funciona sin conexión y los gráficos usan Chart.js por CDN.
+
+## Cómo se construye la demo de Pages
+
+`samples/build_demo.sh` combina `samples/auth.log` con los 12 controles sobre una copia temporal de `samples/rootfs`. El script aplica los permisos de la muestra en esa copia porque Git no conserva bits como SUID, ni permisos de escritura para otros. La auditoría lee archivos de la copia y usa salidas sintéticas de comandos para representar la configuración efectiva de SSH, nftables y APT; no ejecuta esos comandos en el host de CI ni requiere root.
+
+La tabla muestra la severidad, técnica MITRE y motivo de cada estado; el gráfico resume 7 aprobados, 4 fallos y 1 omitido. El control de `/tmp` queda en `skip`: el archivo `fstab` muestra la configuración prevista, pero sin una salida de `findmnt` no se sabe cómo está montado en ejecución.
