@@ -74,6 +74,9 @@ def test_audit_does_not_edit_live_host(monkeypatch):
     ("0", "1", "fail"),
     ("false", "1", "fail"),
     ("always", "0", "fail"),
+    ("always", "00", "fail"),
+    ("1d", "000", "fail"),
+    ("1d", "08", "pass"),
     ("invalid", "1", "fail"),
 ])
 def test_unattended_upgrades_understands_apt_intervals(interval, periodic, expected, tmp_path):

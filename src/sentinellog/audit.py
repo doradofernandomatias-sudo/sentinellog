@@ -89,7 +89,9 @@ class LinuxAudit:
             key, _, value = line.partition("=")
             settings[key] = value.strip().strip("';")
         interval = settings.get("AUTO", "0")
-        periodic = settings.get("PERIODIC", "1").casefold() not in {"", "0", "false"}
+        enable = settings.get("PERIODIC", "1")
+        periodic = (int(enable) != 0 if re.fullmatch(r"[+-]?[0-9]+", enable)
+                    else enable.casefold() not in {"", "false"})
         enabled = periodic and (
             interval == "always" or re.fullmatch(r"0*[1-9][0-9]*[smhd]?", interval) is not None
         )
