@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from sentinellog.audit import audit
 
 
@@ -59,3 +61,27 @@ def test_audit_does_not_edit_live_host(monkeypatch):
     monkeypatch.setattr("sentinellog.audit._run", lambda *_: None)
     checks, _ = audit(Path("/"), is_root=False)
     assert len(checks) == 12
+
+
+@pytest.mark.parametrize(("interval", "periodic", "expected"), [
+    ("1", "1", "pass"),
+    ("1d", "1", "pass"),
+    ("24h", "1", "pass"),
+    ("30s", "1", "pass"),
+    ("15m", "1", "pass"),
+    ("always", "1", "pass"),
+    ("", "1", "fail"),
+    ("0", "1", "fail"),
+    ("false", "1", "fail"),
+    ("always", "0", "fail"),
+    ("invalid", "1", "fail"),
+])
+def test_unattended_upgrades_understands_apt_intervals(interval, periodic, expected, tmp_path):
+    def runner(*args):
+        return {
+            "apt-config": f"AUTO='{interval}'\nPERIODIC='{periodic}'\n",
+            "dpkg-query": "installed",
+        }.get(args[0])
+
+    checks, _ = audit(tmp_path, is_root=False, runner=runner)
+    assert next(check.status for check in checks if check.id == "unattended-upgrades") == expected

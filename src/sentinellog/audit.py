@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -82,7 +83,10 @@ class LinuxAudit:
             key, _, value = line.partition("=")
             settings[key] = value.strip().strip("';")
         interval = settings.get("AUTO", "0")
-        enabled = interval.isdecimal() and int(interval) > 0 and settings.get("PERIODIC") != "0"
+        periodic = settings.get("PERIODIC", "1").casefold() not in {"", "0", "false"}
+        enabled = periodic and (
+            interval == "always" or re.fullmatch(r"0*[1-9][0-9]*[smhd]?", interval) is not None
+        )
         installed = self.run("dpkg-query", "-W", "-f=${db:Status-Status}", "unattended-upgrades")
         return _result(enabled and installed == "installed",
                        "unattended-upgrades must be installed and enabled in APT")
