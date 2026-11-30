@@ -2,7 +2,7 @@
 
 A local Linux CLI for investigating authentication logs and checking host hardening. It runs on demand and needs no server or database.
 
-**[Live dashboard (synthetic data)](https://doradofernandomatias-sudo.github.io/sentinellog/)** · [Maintainer guide (Spanish)](MAINTAINER_GUIDE.md) · [Architecture guide (Spanish)](APRENDIZAJE_Y_ARQUITECTURA.md)
+**[Live dashboard (synthetic data)](https://g0xlden.github.io/sentinellog/)** · [Maintainer guide (Spanish)](MAINTAINER_GUIDE.md) · [Architecture guide (Spanish)](APRENDIZAJE_Y_ARQUITECTURA.md)
 
 ![SentinelLog demo showing authentication findings, all 12 hardening checks, and their pass, fail, and skip counts](docs/dashboard.png)
 
@@ -11,7 +11,7 @@ A local Linux CLI for investigating authentication logs and checking host harden
 SentinelLog requires Python 3.11+ and targets Linux. The audit is designed for Ubuntu 22.04 and 24.04. Install Python 3.11, Git and [pipx](https://pipx.pypa.io/stable/installation/) before running:
 
 ```bash
-git clone https://github.com/doradofernandomatias-sudo/sentinellog.git
+git clone https://github.com/g0xlden/sentinellog.git
 cd sentinellog
 pipx install --python python3.11 .
 sentinel --help
