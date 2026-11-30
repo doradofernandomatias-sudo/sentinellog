@@ -1,0 +1,1 @@
+{"nftables":[{"table":{"family":"inet","name":"demo"}},{"chain":{"family":"inet","table":"demo","name":"input","type":"filter","hook":"input","prio":0,"policy":"drop"}}]}

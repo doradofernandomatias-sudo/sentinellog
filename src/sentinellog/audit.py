@@ -193,7 +193,7 @@ def audit(
                 status, detail = check()
             except (OSError, ValueError) as error:
                 status, detail = "skip", f"Could not inspect: {error}"
-        checks.append(Check(name, status, severity, detail))
+        checks.append(Check(name, status, severity, detail, technique))
         if status == "fail":
             findings.append(Finding(name, name, severity, technique, detail))
     return checks, findings
