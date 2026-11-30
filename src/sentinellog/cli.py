@@ -100,6 +100,8 @@ def _write_report(output: Path, content: str) -> None:
                 _check_report_stream_owner(os.fstat(report_file.fileno()), output)
                 report_file.write(content + "\n")
             return
+        if not os.access(output, os.W_OK, effective_ids=True):
+            raise PermissionError(errno.EACCES, "Report destination is not writable", output)
 
     directory = os.path.realpath(os.path.dirname(output) or ".", strict=True)
     report_file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False)

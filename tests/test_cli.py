@@ -90,6 +90,21 @@ def test_report_uses_the_parent_of_a_symlink_target_for_dot_dot(tmp_path, monkey
     assert not (tmp_path / "report.json").exists()
 
 
+def test_report_refuses_to_replace_a_read_only_file(tmp_path, monkeypatch):
+    output = tmp_path / "report.json"
+    output.write_text("previous contents")
+    output.chmod(0o444)
+    if os.access(output, os.W_OK, effective_ids=True):
+        pytest.skip("Effective user can write read-only files")
+    previous_inode = output.stat().st_ino
+    monkeypatch.setattr("sentinellog.cli.run_audit", lambda *_: ([], []))
+    result = runner.invoke(app, ["report", "--json", "--output", str(output)])
+    assert result.exit_code == 3
+    assert "Report destination is not writable" in result.stderr
+    assert output.stat().st_ino == previous_inode
+    assert output.read_text() == "previous contents"
+
+
 def test_report_writes_to_dev_null():
     result = runner.invoke(app, [
         "report", "--json", "--file", str(ROOT / "samples/auth.log"), "--output", os.devnull,
