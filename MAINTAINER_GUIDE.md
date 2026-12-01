@@ -32,7 +32,7 @@ Abrí `site/index.html` para revisar la demo. Para probar también el empaquetad
 2. Si actualizás una librería a mano, cambiá su rango en `pyproject.toml` solo si hace falta. En un entorno virtual limpio, instalá de nuevo con `python -m pip install -e '.[dev]'` y corré los controles de arriba.
 3. El binario de Gitleaks tiene versión y SHA-256 fijados en `.github/workflows/ci.yml`. Al actualizarlo, verificá el checksum del archivo `linux_x64` contra el publicado en el release oficial y cambiá ambos valores en el mismo PR.
 
-La configuración de Dependabot abre PR de actualización, pero no habilita alertas por sí sola. Un administrador debe revisarlas en [Settings → Advanced Security](https://github.com/g0xlden/sentinellog/settings/security_analysis). Para CodeQL, este repo usa un workflow: si GitHub indica que ya está habilitada la configuración predeterminada, desactivala antes de usar la configuración avanzada del repo.
+La configuración de Dependabot abre PR de actualización, pero no habilita alertas por sí sola. Un administrador debe revisarlas en **Settings → Advanced Security** del repositorio (ver [cómo configurar las alertas](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-dependabot-alerts#enabling-or-disabling-dependabot-alerts-for-a-repository)). Para CodeQL, este repo usa un workflow: si GitHub indica que ya está habilitada la configuración predeterminada, desactivala antes de usar la configuración avanzada del repo.
 
 ## Mantenerlo con poco tiempo
 

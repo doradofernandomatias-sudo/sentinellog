@@ -8,7 +8,7 @@ A local Linux CLI for investigating authentication logs and checking host harden
 
 ## Install
 
-SentinelLog requires Python 3.11+ and targets Linux. The audit is designed for Ubuntu 22.04 and 24.04. Install Python 3.11, Git and [pipx](https://pipx.pypa.io/stable/installation/) before running:
+SentinelLog requires Python 3.11+ and targets Linux. The audit is designed for Ubuntu 22.04 and 24.04. Install Python 3.11, Git and [pipx](https://pipx.pypa.io/stable/how-to/install-pipx.html) before running:
 
 ```bash
 git clone https://github.com/g0xlden/sentinellog.git
